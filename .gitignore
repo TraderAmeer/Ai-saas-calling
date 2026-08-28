@@ -1,0 +1,37 @@
+# Node.js
+node_modules/
+dist/
+build/
+.npm/
+
+# Python Virtual Environment & Cache
+ai-engine/venv/
+venv/
+.venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+
+
+*.safetensors
+
+# Heavy AI Model Weights (3GB+)
+ai-engine/artifacts/models/*
+!ai-engine/artifacts/models/.gitkeep
+ai-engine/artifacts/lora/*
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.onnx
+
+# Environment & Logs
+*.log
+.env
+.env.local
+.env.production
+.DS_Store
+Thumbs.db

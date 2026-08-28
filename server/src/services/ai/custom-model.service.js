@@ -1,0 +1,287 @@
+const crypto = require('crypto');
+const CustomModel = require('../../models/CustomModel');
+const TrainingJob = require('../../models/TrainingJob');
+const SelfHostedLLMProvider = require('./providers/selfhosted.provider');
+const AppError = require('../../utils/AppError');
+const logger = require('../../utils/logger');
+
+const selfHostedProvider = new SelfHostedLLMProvider();
+
+class CustomModelService {
+  /**
+   * Lists custom models / LoRA checkpoints for a tenant
+   */
+  async listCustomModels({ organizationId, status, page = 1, limit = 20 }) {
+    const filter = { organizationId };
+    if (status) filter.status = status;
+
+    const skip = (page - 1) * limit;
+    const [models, total] = await Promise.all([
+      CustomModel.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      CustomModel.countDocuments(filter),
+    ]);
+
+    return {
+      models,
+      total,
+      page,
+      totalPages: Math.ceil(total / limit) || 1,
+    };
+  }
+
+  /**
+   * Gets engine health and hardware telemetry from Python microservice
+   */
+  async getEngineHealth() {
+    return selfHostedProvider.checkHealth();
+  }
+
+  /**
+   * Creates / registers a custom model record
+   */
+  async createCustomModel({
+    organizationId,
+    userId,
+    name,
+    description,
+    logicalAlias,
+    baseModel,
+    modelVersion,
+    contextWindow,
+    quantization,
+  }) {
+    const exists = await CustomModel.findOne({ organizationId, logicalAlias, modelVersion });
+    if (exists) {
+      throw new AppError(`Model version ${modelVersion} for ${logicalAlias} already exists`, 409, 'MODEL_VERSION_EXISTS');
+    }
+
+    const doc = await CustomModel.create({
+      organizationId,
+      createdBy: userId,
+      name,
+      description,
+      logicalAlias,
+      baseModel: baseModel || (logicalAlias === 'vocalis-3b-fast' ? 'meta-llama/Llama-3.2-3B-Instruct' : 'Qwen/Qwen2.5-7B-Instruct'),
+      modelVersion,
+      contextWindow: contextWindow || 8192,
+      quantization: quantization || 'fp16',
+      status: 'ready',
+    });
+
+    return doc;
+  }
+
+  /**
+   * Dispatches a background LoRA fine-tuning training job to the Python engine
+   */
+  async startFineTuningJob({
+    organizationId,
+    userId,
+    name,
+    baseModelAlias = 'vocalis-7b-instruct',
+    dataset,
+    hyperparameters = {},
+  }) {
+    if (!dataset || !Array.isArray(dataset) || dataset.length < 2) {
+      throw new AppError('Training dataset must contain at least 2 multi-turn dialogue examples', 400, 'INVALID_DATASET');
+    }
+
+    const jobId = `train_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+    const modelVersion = `lora_${Date.now().toString(36)}`;
+
+    // Create CustomModel record in draft state
+    const customModel = await CustomModel.create({
+      organizationId,
+      createdBy: userId,
+      name,
+      logicalAlias: baseModelAlias,
+      modelVersion,
+      status: 'training',
+    });
+
+    // Create TrainingJob record in queued state
+    const trainingJob = await TrainingJob.create({
+      organizationId,
+      customModelId: customModel._id,
+      jobId,
+      baseModelAlias,
+      status: 'queued',
+      hyperparameters: {
+        epochs: hyperparameters.epochs || 3,
+        learningRate: hyperparameters.learningRate || 0.0002,
+        loraR: hyperparameters.loraR || 16,
+        loraAlpha: hyperparameters.loraAlpha || 32,
+        loraDropout: hyperparameters.loraDropout || 0.05,
+        batchSize: hyperparameters.batchSize || 4,
+      },
+      datasetMetadata: {
+        totalExamples: dataset.length,
+      },
+      createdBy: userId,
+    });
+
+    // Dispatch to Python AI Engine asynchronously
+    const path = '/v1/training/start';
+    const payload = {
+      job_id: jobId,
+      base_model_alias: baseModelAlias,
+      dataset,
+      hyperparameters: trainingJob.hyperparameters,
+    };
+
+    const headers = selfHostedProvider.createInternalAuthHeaders({
+      method: 'POST',
+      path,
+      body: payload,
+      organizationId,
+    });
+
+    try {
+      if (typeof fetch === 'function') {
+        const res = await fetch(`${selfHostedProvider.baseUrl}${path}`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(10000),
+        });
+        if (res.ok) {
+          trainingJob.status = 'preparing';
+          await trainingJob.save();
+        }
+      }
+    } catch (dispatchErr) {
+      logger.warn(`Failed to dispatch training job to Python engine: ${dispatchErr.message}`);
+      // Fallback: in dev environment if engine is not booted, job remains registered
+    }
+
+    return {
+      trainingJob,
+      customModel,
+    };
+  }
+
+  /**
+   * Polls training job status and reconciles with Python worker
+   */
+  async getTrainingJobStatus({ organizationId, jobId }) {
+    const job = await TrainingJob.findOne({ organizationId, jobId });
+    if (!job) {
+      throw new AppError('Training job not found', 404, 'JOB_NOT_FOUND');
+    }
+
+    // Attempt to sync from Python engine if job is not terminal
+    if (!['completed', 'failed', 'cancelled'].includes(job.status)) {
+      try {
+        const path = `/v1/training/status/${jobId}`;
+        const headers = selfHostedProvider.createInternalAuthHeaders({
+          method: 'GET',
+          path,
+          body: {},
+          organizationId,
+        });
+
+        if (typeof fetch === 'function') {
+          const res = await fetch(`${selfHostedProvider.baseUrl}${path}`, {
+            headers,
+            signal: AbortSignal.timeout(3000),
+          });
+
+          if (res.ok) {
+            const data = await res.json();
+            const remoteJob = data.job;
+
+            if (remoteJob) {
+              job.status = remoteJob.status;
+              job.progressPercent = remoteJob.progress_percent;
+              job.currentEpoch = remoteJob.current_epoch;
+              job.lossHistory = (remoteJob.loss_history || []).map((l) => ({
+                epoch: l.epoch,
+                step: l.step,
+                trainLoss: l.train_loss,
+                timestamp: l.timestamp,
+              }));
+              job.evalMetrics = remoteJob.eval_metrics || job.evalMetrics;
+              job.checkpointPath = remoteJob.checkpoint_path || job.checkpointPath;
+              job.checkpointManifest = remoteJob.checkpoint_manifest || job.checkpointManifest;
+              if (remoteJob.status === 'completed') {
+                job.completedAt = new Date();
+                if (job.customModelId) {
+                  await CustomModel.findByIdAndUpdate(job.customModelId, {
+                    status: 'ready',
+                    loraAdapterPath: remoteJob.checkpoint_path,
+                    sha256: remoteJob.checkpoint_manifest?.total_size_bytes?.toString(),
+                    evaluationMetrics: remoteJob.eval_metrics,
+                  });
+                }
+              }
+              await job.save();
+            }
+          }
+        }
+      } catch (syncErr) {
+        logger.debug(`Could not sync remote training status: ${syncErr.message}`);
+      }
+    }
+
+    return job;
+  }
+
+  /**
+   * Lists training jobs for a tenant
+   */
+  async listTrainingJobs({ organizationId, page = 1, limit = 20 }) {
+    const skip = (page - 1) * limit;
+    const [jobs, total] = await Promise.all([
+      TrainingJob.find({ organizationId }).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      TrainingJob.countDocuments({ organizationId }),
+    ]);
+
+    return {
+      jobs,
+      total,
+      page,
+      totalPages: Math.ceil(total / limit) || 1,
+    };
+  }
+
+  /**
+   * Cancels an ongoing training job
+   */
+  async cancelTrainingJob({ organizationId, jobId }) {
+    const job = await TrainingJob.findOne({ organizationId, jobId });
+    if (!job) {
+      throw new AppError('Training job not found', 404, 'JOB_NOT_FOUND');
+    }
+
+    job.status = 'cancelled';
+    job.completedAt = new Date();
+    await job.save();
+
+    if (job.customModelId) {
+      await CustomModel.findByIdAndUpdate(job.customModelId, { status: 'archived' });
+    }
+
+    try {
+      const path = `/v1/training/cancel/${jobId}`;
+      const headers = selfHostedProvider.createInternalAuthHeaders({
+        method: 'POST',
+        path,
+        body: {},
+        organizationId,
+      });
+      if (typeof fetch === 'function') {
+        await fetch(`${selfHostedProvider.baseUrl}${path}`, {
+          method: 'POST',
+          headers,
+          signal: AbortSignal.timeout(3000),
+        });
+      }
+    } catch {
+      // Ignore remote cancel failure
+    }
+
+    return job;
+  }
+}
+
+module.exports = new CustomModelService();

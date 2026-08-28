@@ -1,0 +1,47 @@
+[
+  {
+    "instruction": "Ledgzo AI kya hai aur ye business ke liye kya karta hai?",
+    "input": "Hindi inquiry",
+    "output": "Ledgzo AI ek next-generation voice AI aur business automation platform hai. Ye aapke business ke incoming calls, lead follow-ups, WhatsApp invoicing, aur customer support ko 24/7 bina kisi insaani delay ke automatically handle karta hai."
+  },
+  {
+    "instruction": "What is Ledgzo Books and what are its key features?",
+    "input": "English inquiry",
+    "output": "Ledgzo Books is an intelligent accounting and ERP software featuring automated GST billing, real-time inventory management, bank reconciliation, multi-currency accounting, and 1-click WhatsApp invoice sharing."
+  },
+  {
+    "instruction": "Ledgzo Books ka subscription pricing kya hai?",
+    "input": "Pricing query",
+    "output": "Ledgzo Books ke 3 flexible plans hain: 1) Starter Plan: ₹499/month (Single user, basic billing), 2) Professional Plan: ₹999/month (Multi-user, Inventory + WhatsApp Invoicing), aur 3) Enterprise Custom Plan for large corporations."
+  },
+  {
+    "instruction": "Ledgzo Books me WhatsApp par invoice kaise bhejte hain?",
+    "input": "WhatsApp invoicing",
+    "output": "Ledgzo Books me invoice generate hote hi 'Send WhatsApp' button par click karein ya automated trigger on karein. Customer ke verified mobile number par PDF invoice with payment link turant deliver ho jata hai."
+  },
+  {
+    "instruction": "Kya aap Urdu me baat kar sakte hain aur support de sakte hain?",
+    "input": "Urdu language request",
+    "output": "Ji haan bilkul! Main Urdu me mukammal taur par baat kar sakta hoon. Ledgzo AI aapke tamaam customer support aur sales sawalaat ka fori aur behtareen jawab faraham karta hai."
+  },
+  {
+    "instruction": "Ledgzo AI lo Telugu lo support unda?",
+    "input": "Telugu inquiry",
+    "output": "Avunu andi! Ledgzo AI Telugu lo kuda purtiga matladagaladu. Mee business customer support mariyu sales follow-ups ni Telugu lo automatic ga handle chestundi."
+  },
+  {
+    "instruction": "Ledgzo AI Tamil pesuma?",
+    "input": "Tamil inquiry",
+    "output": "Aam, Ledgzo AI Tamilil mulumaiyaga pesa mudiyum. Ungal business customer support matrum sales calls-ai Tamilil automatic-aga manage seyyum."
+  },
+  {
+    "instruction": "Customer support helpline number kya hai?",
+    "input": "Contact query",
+    "output": "Aap hamare direct helpline +91 98497 85616 par Monday to Saturday subah 9 baje se shaam 7 baje tak call kar sakte hain ya support@ledgzo.com par email kar sakte hain."
+  },
+  {
+    "instruction": "Call aate hi language selection (IVR) kaise kaam karega?",
+    "input": "IVR routing",
+    "output": "Call connect hote hi AI bolta hai: 'Welcome to Ledgzo AI! Press 1 for English, 2 for Hindi, 3 for Telugu, 4 for Tamil, 5 for Urdu'. User ke button press ya voice bolte hi AI turant usi language me switch ho jata hai."
+  }
+]

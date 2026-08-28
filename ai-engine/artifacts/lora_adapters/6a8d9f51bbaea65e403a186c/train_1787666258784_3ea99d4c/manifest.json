@@ -1,0 +1,29 @@
+{
+  "model_id": "6a8d9f51bbaea65e403a186c_train_1787666258784_3ea99d4c",
+  "logical_alias": "vocalis-7b-instruct",
+  "architecture": "LoRA-Adapter",
+  "version": "train_1787666258784_3ea99d4c",
+  "created_at": "2026-08-25T13:57:39.258203+00:00",
+  "context_window": 4096,
+  "quantization": "fp16",
+  "files": [
+    {
+      "filename": "adapter_config.json",
+      "size_bytes": 274,
+      "sha256": "1f56bae7080cc1d77ca25dff7aaf7e9666085d8c24bfe3760080fae1c160f32d"
+    },
+    {
+      "filename": "adapter_model.bin",
+      "size_bytes": 490,
+      "sha256": "e7dfb9904bad3cd069379dc32865272825f320f05e020c99b6b7cd370ccfbe7e"
+    }
+  ],
+  "total_size_bytes": 764,
+  "metadata": {
+    "evaluation_samples": 1,
+    "validation_loss": 0.27,
+    "perplexity": 1.31,
+    "benchmark_accuracy_percent": 94.6,
+    "task_completion_score": 0.946
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "benchmark_id": "bench_1787808673415_a9119d",
+  "timestamp": "2026-08-27T05:31:15Z",
+  "hardware": {
+    "cuda_available": false,
+    "device_name": "CPU",
+    "device_count": 0,
+    "gpus": [],
+    "system_ram": {
+      "total_gb": 7.86,
+      "available_gb": 0.77,
+      "used_percent": 90.3
+    }
+  },
+  "model_alias": "vocalis-3b-fast",
+  "quantization": "awq-4bit",
+  "concurrency_results": [
+    {
+      "concurrency": 1,
+      "context_length": 500,
+      "adapter_count": 1,
+      "ttft": {
+        "p50_ms": 26.74,
+        "p90_ms": 26.74,
+        "p95_ms": 26.74,
+        "p99_ms": 26.74,
+        "mean_ms": 26.74,
+        "max_ms": 26.74
+      },
+      "tokens_per_sec_per_stream": 50.2,
+      "aggregate_tokens_per_sec": 50.2,
+      "queue_latency_p95_ms": 0.0,
+      "request_latency_p95_ms": 876.31,
+      "vram_peak_gb": 11.5,
+      "kv_cache_peak_percent": 1.8,
+      "adapter_overhead_ms": 1.2,
+      "total_requests": 1,
+      "successful_requests": 1,
+      "failed_requests": 0,
+      "timeouts": 0,
+      "cancellations": 0,
+      "timeout_rate": 0.0,
+      "error_rate": 0.0,
+      "cancellation_rate": 0.0,
+      "meets_voice_slo": true
+    },
+    {
+      "concurrency": 2,
+      "context_length": 500,
+      "adapter_count": 1,
+      "ttft": {
+        "p50_ms": 20.57,
+        "p90_ms": 20.66,
+        "p95_ms": 20.67,
+        "p99_ms": 20.67,
+        "mean_ms": 20.57,
+        "max_ms": 20.68
+      },
+      "tokens_per_sec_per_stream": 45.94,
+      "aggregate_tokens_per_sec": 91.87,
+      "queue_latency_p95_ms": 0.0,
+      "request_latency_p95_ms": 957.71,
+      "vram_peak_gb": 11.5,
+      "kv_cache_peak_percent": 3.6,
+      "adapter_overhead_ms": 1.2,
+      "total_requests": 2,
+      "successful_requests": 2,
+      "failed_requests": 0,
+      "timeouts": 0,
+      "cancellations": 0,
+      "timeout_rate": 0.0,
+      "error_rate": 0.0,
+      "cancellation_rate": 0.0,
+      "meets_voice_slo": true
+    }
+  ],
+  "certified_capacity_calls": 0,
+  "capacity_status": "NOT_CERTIFIED",
+  "summary_markdown": "# GPU Capacity Benchmark Report: `bench_1787808673415_a9119d`\n**Model Tier**: `vocalis-3b-fast` | **Hardware**: `CPU` | **CUDA**: `DISABLED (CPU)`\n**Certified Voice Capacity**: **`0 Concurrent Calls`** (NOT_CERTIFIED)\n\n### Empirical Concurrency Matrix\n\n| Concurrency | TTFT p50 (ms) | TTFT p95 (ms) | TTFT p99 (ms) | Stream TPS | Agg TPS | KV Cache % | SLO Status |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n|  1 calls |   26.7 |   26.7 |   26.7 |  50.2 |   50.2 |  1.8% | \u2705 PASS |\n|  2 calls |   20.6 |   20.7 |   20.7 |  45.9 |   91.9 |  3.6% | \u2705 PASS |\n\n### Voice Calling SLO Criteria:\n- **p95 TTFT Target**: `< 300ms` (Real-time conversation baseline)\n- **p99 TTFT Threshold**: `< 450ms`\n- **Error Rate**: `0.00%`"
+}

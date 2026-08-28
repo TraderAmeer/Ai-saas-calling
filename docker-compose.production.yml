@@ -1,0 +1,80 @@
+version: '3.8'
+
+services:
+  # 1. SaaS Core Control Plane (Node.js/Express)
+  saas-core:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: vocalis-saas-core
+    restart: always
+    ports:
+      - "5000:5000"
+    environment:
+      - NODE_ENV=production
+      - PORT=5000
+      - MONGODB_URI=mongodb://mongodb:27017/ai_saas_production
+      - AI_ENGINE_URL=http://ai-engine:8000
+      - AI_ENGINE_HMAC_SECRET=${AI_ENGINE_HMAC_SECRET}
+      - JWT_ACCESS_SECRET=${JWT_ACCESS_SECRET}
+      - JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET}
+      - TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID}
+      - TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN}
+      - TWILIO_CALLER_ID=${TWILIO_CALLER_ID}
+    depends_on:
+      - mongodb
+      - ai-engine
+    networks:
+      - vocalis-internal-net
+
+  # 2. Python AI Inference Gateway (FastAPI)
+  ai-engine:
+    build:
+      context: ./ai-engine
+      dockerfile: Dockerfile
+    container_name: vocalis-ai-engine
+    restart: always
+    ports:
+      - "8000:8000"
+    environment:
+      - AI_ENGINE_ENV=production
+      - AI_ENGINE_HOST=0.0.0.0
+      - AI_ENGINE_PORT=8000
+      - AI_ENGINE_HMAC_SECRET=${AI_ENGINE_HMAC_SECRET}
+      - AI_ENGINE_MODELS_DIR=/app/artifacts/models
+      - AI_ENGINE_LORA_DIR=/app/artifacts/lora_adapters
+      - AI_ENGINE_DEVICE=cuda
+      - AI_ENGINE_MAX_GPU_MEM=0.90
+    volumes:
+      - vocalis-model-weights:/app/artifacts/models:ro
+      - vocalis-lora-storage:/app/artifacts/lora_adapters
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    networks:
+      - vocalis-internal-net
+
+  # 3. Production MongoDB Database
+  mongodb:
+    image: mongo:7.0
+    container_name: vocalis-mongodb
+    restart: always
+    volumes:
+      - mongodb-data:/data/db
+    networks:
+      - vocalis-internal-net
+
+volumes:
+  mongodb-data:
+  vocalis-model-weights:
+    driver: local
+  vocalis-lora-storage:
+    driver: local
+
+networks:
+  vocalis-internal-net:
+    driver: bridge
