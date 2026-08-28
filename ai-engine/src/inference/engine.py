@@ -70,11 +70,14 @@ class ModelEngine:
 
     async def load_model(self, logical_alias: str, force_reload: bool = False) -> LoadedModelInstance:
         """Loads base model into memory, verifying artifact integrity if present."""
-        if not force_reload and logical_alias in self.loaded_models:
-            return self.loaded_models[logical_alias]
-
         target = resolve_deployment_target(logical_alias, organization_id="system")
         integrity_ok, reason, manifest = verify_model_artifact_integrity(target.base_model_dir)
+        existing = self.loaded_models.get(logical_alias)
+        # A startup dev fallback must be replaced once training has cached a verified base model.
+        if not force_reload and existing and (existing.is_real_weights or not integrity_ok):
+            return existing
+        if existing:
+            await self.unload_model(logical_alias)
 
         tokenizer = SafeTokenizer(target.base_model_dir if integrity_ok else None)
         loaded_instance = None
@@ -143,22 +146,26 @@ class ModelEngine:
         If real weights are loaded, executes PyTorch streaming generation.
         If running in dev simulation mode, streams deterministic intelligent responses.
         """
+        target = resolve_deployment_target(logical_alias, organization_id, model_version_id)
         instance = await self.load_model(logical_alias)
         instance.total_generations += 1
 
-        # Check if custom LoRA adapter should be attached
-        target = resolve_deployment_target(logical_alias, organization_id, model_version_id)
+        # Check if custom LoRA adapter should be attached. Reload the base model before
+        # switching adapters so one tenant's adapter cannot remain wrapped underneath another.
         if target.is_custom_lora and instance.is_real_weights and PYTORCH_AVAILABLE:
             try:
                 if instance.active_lora != str(target.lora_adapter_dir):
+                    if instance.active_lora:
+                        await self.unload_model(logical_alias)
+                        instance = await self.load_model(logical_alias)
                     instance.model = PeftModel.from_pretrained(
                         instance.model,
                         str(target.lora_adapter_dir),
                         local_files_only=True,
                     )
                     instance.active_lora = str(target.lora_adapter_dir)
-            except Exception:
-                pass
+            except Exception as adapter_error:
+                raise RuntimeError(f"Failed to load verified LoRA adapter '{model_version_id}': {adapter_error}") from adapter_error
 
         if instance.is_real_weights and instance.model and PYTORCH_AVAILABLE:
             # Real PyTorch Token Generation

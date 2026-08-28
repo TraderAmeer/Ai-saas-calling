@@ -12,23 +12,34 @@ const createCustomModelSchema = z.object({
   }),
 });
 
+const datasetItemSchema = z.union([
+  z.object({
+    messages: z
+      .array(
+        z.object({
+          role: z.enum(['system', 'user', 'assistant']),
+          content: z.string().min(1, 'Message content cannot be empty'),
+        })
+      )
+      .min(2, 'Each example must have at least 2 messages'),
+  }),
+  z.object({
+    instruction: z.string().min(1, 'Instruction cannot be empty'),
+    input: z.string().optional(),
+    output: z.string().min(1, 'Output cannot be empty'),
+  }),
+  z.object({
+    prompt: z.string().min(1, 'Prompt cannot be empty'),
+    completion: z.string().min(1, 'Completion cannot be empty'),
+  }),
+]);
+
 const startFineTuningSchema = z.object({
   body: z.object({
     name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
     baseModelAlias: z.enum(['vocalis-7b-instruct', 'vocalis-3b-fast', 'vocalis-1.5b-edge']).default('vocalis-7b-instruct'),
     dataset: z
-      .array(
-        z.object({
-          messages: z
-            .array(
-              z.object({
-                role: z.enum(['system', 'user', 'assistant']),
-                content: z.string().min(1, 'Message content cannot be empty'),
-              })
-            )
-            .min(2, 'Each example must have at least 2 messages'),
-        })
-      )
+      .array(datasetItemSchema)
       .min(2, 'Dataset must have at least 2 conversational examples')
       .max(50000, 'Dataset cannot exceed 50,000 examples'),
     hyperparameters: z

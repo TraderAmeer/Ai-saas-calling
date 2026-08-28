@@ -28,6 +28,12 @@ app.use(
       if (allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
         return callback(null, true);
       }
+
+      // Automatically allow localhost and 127.0.0.1 in non-production development environments
+      if (env.NODE_ENV !== 'production' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+        return callback(null, true);
+      }
+
       return callback(new Error(`Origin '${origin}' not allowed by CORS policy`), false);
     },
     credentials: true,

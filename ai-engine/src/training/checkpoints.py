@@ -8,7 +8,8 @@ def save_lora_checkpoint(
     organization_id: str,
     job_id: str,
     base_model_alias: str,
-    adapter_weights_dict: Dict[str, Any],
+    adapter_model: Any,
+    tokenizer: Any,
     hyperparameters: Dict[str, Any],
     eval_metrics: Dict[str, Any],
 ) -> tuple[Path, ModelManifest]:
@@ -19,30 +20,22 @@ def save_lora_checkpoint(
     tenant_lora_dir = config.lora_dir / organization_id / job_id
     tenant_lora_dir.mkdir(parents=True, exist_ok=True)
 
-    # Save adapter config
-    adapter_config = {
-        "base_model_name_or_path": base_model_alias,
-        "peft_type": "LORA",
-        "r": hyperparameters.get("lora_r", 16),
-        "lora_alpha": hyperparameters.get("lora_alpha", 32),
-        "lora_dropout": hyperparameters.get("lora_dropout", 0.05),
-        "target_modules": ["q_proj", "v_proj", "k_proj", "o_proj"],
-        "bias": "none",
-        "task_type": "CAUSAL_LM",
-    }
-    with open(tenant_lora_dir / "adapter_config.json", "w", encoding="utf-8") as f:
-        json.dump(adapter_config, f, indent=2)
+    if adapter_model is None or not hasattr(adapter_model, "save_pretrained"):
+        raise ValueError("A trained PEFT adapter model is required to save a LoRA checkpoint.")
 
-    # Save adapter metadata / weights simulation
-    adapter_meta = {
-        "organization_id": organization_id,
-        "job_id": job_id,
-        "base_model": base_model_alias,
-        "hyperparameters": hyperparameters,
-        "eval_metrics": eval_metrics,
-    }
-    with open(tenant_lora_dir / "adapter_model.bin", "w", encoding="utf-8") as f:
-        json.dump(adapter_meta, f, indent=2)
+    # PEFT writes real adapter_model.safetensors and adapter_config.json.
+    adapter_model.save_pretrained(str(tenant_lora_dir), safe_serialization=True)
+    if tokenizer is not None and hasattr(tokenizer, "save_pretrained"):
+        tokenizer.save_pretrained(str(tenant_lora_dir))
+
+    with open(tenant_lora_dir / "training_metadata.json", "w", encoding="utf-8") as f:
+        json.dump({
+            "organization_id": organization_id,
+            "job_id": job_id,
+            "base_model_alias": base_model_alias,
+            "hyperparameters": hyperparameters,
+            "eval_metrics": eval_metrics,
+        }, f, indent=2)
 
     # Generate verified SHA256 manifest
     manifest = generate_manifest_for_directory(

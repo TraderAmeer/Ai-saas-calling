@@ -22,6 +22,8 @@ class EngineConfig(BaseModel):
     lora_dir: Path = Path(os.getenv("AI_ENGINE_LORA_DIR", str(BASE_DIR / "artifacts" / "lora_adapters")))
     datasets_dir: Path = Path(os.getenv("AI_ENGINE_DATASETS_DIR", str(BASE_DIR / "artifacts" / "datasets")))
     checkpoints_dir: Path = Path(os.getenv("AI_ENGINE_CHECKPOINTS_DIR", str(BASE_DIR / "artifacts" / "checkpoints")))
+    hf_cache_dir: Path = Path(os.getenv("HF_HOME", str(BASE_DIR / "artifacts" / "hf_cache")))
+    allow_model_download: bool = os.getenv("AI_ENGINE_ALLOW_MODEL_DOWNLOAD", "true").lower() == "true"
 
     # Hardware & VRAM configuration
     device_preference: str = os.getenv("AI_ENGINE_DEVICE", "auto")  # 'auto', 'cuda', 'mps', 'cpu'
@@ -33,9 +35,10 @@ class EngineConfig(BaseModel):
     # Training defaults
     max_training_examples: int = 50000
     max_token_length: int = 4096
+    training_max_steps: int = int(os.getenv("AI_ENGINE_TRAINING_MAX_STEPS", "0"))
 
 config = EngineConfig()
 
 # Ensure required directories exist
-for directory in [config.artifacts_dir, config.models_dir, config.lora_dir, config.datasets_dir, config.checkpoints_dir]:
+for directory in [config.artifacts_dir, config.models_dir, config.lora_dir, config.datasets_dir, config.checkpoints_dir, config.hf_cache_dir]:
     directory.mkdir(parents=True, exist_ok=True)

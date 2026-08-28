@@ -86,8 +86,39 @@ class CustomModelService {
       throw new AppError('Training dataset must contain at least 2 multi-turn dialogue examples', 400, 'INVALID_DATASET');
     }
 
+    // Automatically normalize instruction/output or prompt/completion formats to conversational messages
+    const normalizedDataset = dataset.map((item) => {
+      if (item.messages && Array.isArray(item.messages)) {
+        return item;
+      }
+      if (item.instruction && item.output) {
+        return {
+          messages: [
+            {
+              role: 'user',
+              content: item.input && item.input.trim() ? `${item.instruction}\n\nContext: ${item.input}` : item.instruction,
+            },
+            {
+              role: 'assistant',
+              content: item.output,
+            },
+          ],
+        };
+      }
+      if (item.prompt && item.completion) {
+        return {
+          messages: [
+            { role: 'user', content: item.prompt },
+            { role: 'assistant', content: item.completion },
+          ],
+        };
+      }
+      return item;
+    });
+
     const jobId = `train_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
-    const modelVersion = `lora_${Date.now().toString(36)}`;
+    // The model version is also the engine-side, tenant-safe adapter directory name.
+    const modelVersion = jobId;
 
     // Create CustomModel record in draft state
     const customModel = await CustomModel.create({
@@ -115,7 +146,7 @@ class CustomModelService {
         batchSize: hyperparameters.batchSize || 4,
       },
       datasetMetadata: {
-        totalExamples: dataset.length,
+        totalExamples: normalizedDataset.length,
       },
       createdBy: userId,
     });
@@ -125,7 +156,7 @@ class CustomModelService {
     const payload = {
       job_id: jobId,
       base_model_alias: baseModelAlias,
-      dataset,
+      dataset: normalizedDataset,
       hyperparameters: trainingJob.hyperparameters,
     };
 
@@ -144,14 +175,19 @@ class CustomModelService {
           body: JSON.stringify(payload),
           signal: AbortSignal.timeout(10000),
         });
-        if (res.ok) {
-          trainingJob.status = 'preparing';
-          await trainingJob.save();
+        if (!res.ok) {
+          const message = await res.text().catch(() => res.statusText);
+          throw new AppError(`AI engine rejected the training job: ${message}`, 502, 'AI_ENGINE_TRAINING_REJECTED');
         }
+        trainingJob.status = 'preparing';
+        await trainingJob.save();
       }
     } catch (dispatchErr) {
-      logger.warn(`Failed to dispatch training job to Python engine: ${dispatchErr.message}`);
-      // Fallback: in dev environment if engine is not booted, job remains registered
+      await Promise.all([
+        TrainingJob.findByIdAndUpdate(trainingJob._id, { status: 'failed', completedAt: new Date() }),
+        CustomModel.findByIdAndUpdate(customModel._id, { status: 'failed' }),
+      ]);
+      throw dispatchErr;
     }
 
     return {
@@ -209,7 +245,7 @@ class CustomModelService {
                   await CustomModel.findByIdAndUpdate(job.customModelId, {
                     status: 'ready',
                     loraAdapterPath: remoteJob.checkpoint_path,
-                    sha256: remoteJob.checkpoint_manifest?.total_size_bytes?.toString(),
+                    sha256: remoteJob.checkpoint_manifest?.files?.find((file) => file.filename === 'adapter_model.safetensors')?.sha256 || null,
                     evaluationMetrics: remoteJob.eval_metrics,
                   });
                 }
@@ -232,12 +268,17 @@ class CustomModelService {
   async listTrainingJobs({ organizationId, page = 1, limit = 20 }) {
     const skip = (page - 1) * limit;
     const [jobs, total] = await Promise.all([
-      TrainingJob.find({ organizationId }).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      TrainingJob.find({ organizationId }).sort({ createdAt: -1 }).skip(skip).limit(limit),
       TrainingJob.countDocuments({ organizationId }),
     ]);
 
+    // The UI polls this list, so reconcile active jobs here rather than only on detail views.
+    await Promise.all(jobs
+      .filter((job) => !['completed', 'failed', 'cancelled'].includes(job.status))
+      .map((job) => this.getTrainingJobStatus({ organizationId, jobId: job.jobId })));
+
     return {
-      jobs,
+      jobs: jobs.map((job) => job.toObject()),
       total,
       page,
       totalPages: Math.ceil(total / limit) || 1,

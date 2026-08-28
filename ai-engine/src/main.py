@@ -53,6 +53,16 @@ app.include_router(models_router, prefix="/v1")
 app.include_router(training_router, prefix="/v1")
 app.include_router(benchmark_router, prefix="/v1")
 
+@app.get("/")
+async def root():
+    return {
+        "status": "ok",
+        "service": "vocalis-ai-engine",
+        "version": "1.0.0",
+        "docs": "/docs",
+        "health": "/health",
+    }
+
 @app.get("/health")
 async def root_health():
     return {"status": "ok", "service": "vocalis-ai-engine", "version": "1.0.0"}
