@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const CustomModel = require('../../models/CustomModel');
 const TrainingJob = require('../../models/TrainingJob');
+const Agent = require('../../models/Agent');
 const SelfHostedLLMProvider = require('./providers/selfhosted.provider');
 const AppError = require('../../utils/AppError');
 const logger = require('../../utils/logger');
@@ -194,6 +195,25 @@ class CustomModelService {
       trainingJob,
       customModel,
     };
+  }
+
+  async assignModelToAgent({ organizationId, userId, customModelId, agentId }) {
+    const [model, agent] = await Promise.all([
+      CustomModel.findOne({ _id: customModelId, organizationId, status: 'ready' }),
+      Agent.findOne({ _id: agentId, organizationId }),
+    ]);
+    if (!model) throw new AppError('Ready LoRA adapter not found', 404, 'MODEL_NOT_FOUND');
+    if (!agent) throw new AppError('Agent not found', 404, 'AGENT_NOT_FOUND');
+    if (agent.status === 'archived') throw new AppError('Cannot configure an archived agent', 400, 'INVALID_AGENT_STATE');
+
+    const draft = agent.draftConfiguration.toObject ? agent.draftConfiguration.toObject() : agent.draftConfiguration;
+    agent.draftConfiguration = {
+      ...draft,
+      llm: { ...(draft.llm || {}), primaryModel: model.logicalAlias, modelVersionId: model.modelVersion },
+    };
+    agent.updatedBy = userId;
+    await agent.save();
+    return { agent, model };
   }
 
   /**

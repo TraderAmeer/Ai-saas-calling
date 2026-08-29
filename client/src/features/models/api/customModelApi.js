@@ -21,6 +21,11 @@ export const customModelApi = {
     return response.data?.data || response.data;
   },
 
+  assignToAgent: async (modelId, agentId) => {
+    const response = await apiClient.post(`/custom-models/${modelId}/assign-agent`, { agentId });
+    return response.data?.data || response.data;
+  },
+
   // LoRA Fine-Tuning Jobs
   listTrainingJobs: async (params = {}) => {
     const response = await apiClient.get('/custom-models/training/jobs', { params });

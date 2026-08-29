@@ -48,6 +48,10 @@ const agentSchema = new mongoose.Schema(
 
     // Mutable working draft configuration
     draftConfiguration: {
+      llm: {
+        primaryModel: { type: String, default: 'vocalis-7b-instruct' },
+        modelVersionId: { type: String, default: 'base' },
+      },
       identity: {
         role: { type: String, trim: true, maxlength: 100, default: 'Customer Support Representative' },
         companyName: { type: String, trim: true, maxlength: 100, default: '' },

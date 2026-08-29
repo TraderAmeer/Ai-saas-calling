@@ -37,6 +37,16 @@ const createCustomModel = asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, data: model });
 });
 
+const assignModelToAgent = asyncHandler(async (req, res) => {
+  const result = await customModelService.assignModelToAgent({
+    organizationId: req.auth.organizationId,
+    userId: req.auth.userId,
+    customModelId: req.params.id,
+    agentId: req.body.agentId,
+  });
+  res.status(200).json({ success: true, data: result });
+});
+
 /**
  * Starts fine-tuning job
  */
@@ -94,6 +104,7 @@ module.exports = {
   listCustomModels,
   getEngineHealth,
   createCustomModel,
+  assignModelToAgent,
   startFineTuningJob,
   getTrainingJobStatus,
   listTrainingJobs,

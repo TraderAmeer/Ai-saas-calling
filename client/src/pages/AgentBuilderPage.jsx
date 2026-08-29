@@ -292,7 +292,7 @@ export const AgentBuilderPage = () => {
         isOpen={testDrawerOpen}
         onClose={() => setTestDrawerOpen(false)}
         agent={agent}
-        activeVersion={agent?.activeVersion}
+        activeVersion={agent?.activeVersionId}
       />
     </div>
   );

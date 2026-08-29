@@ -93,8 +93,8 @@ class OrchestratorService {
       channel,
       status: 'active',
       contextVariables: validatedVars,
-      activeProvider: config.llm?.provider || 'openai',
-      activeModel: config.llm?.model || 'gpt-4o',
+      activeProvider: config.llm?.provider || (config.llm?.primaryModel ? 'selfhosted' : 'openai'),
+      activeModel: config.llm?.primaryModel || config.llm?.model || 'gpt-4o',
       createdBy: userId,
     });
 
@@ -327,6 +327,7 @@ class OrchestratorService {
           messages: currentMessages,
           tools: configuredTools,
           modelPolicy: modelConfig,
+          modelVersionId: modelConfig.modelVersionId,
           signal,
         });
 

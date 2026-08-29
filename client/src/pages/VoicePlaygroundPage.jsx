@@ -66,7 +66,8 @@ export default function VoicePlaygroundPage() {
           voices.find((v) => v.lang.startsWith('en') && (v.name.includes('Natural') || v.name.includes('Google') || v.name.includes('Samantha') || v.name.includes('Neural'))) ||
           voices.find((v) => v.lang.startsWith('en')) ||
           voices[0];
-        setSelectedVoice(defaultVoice || null);
+        // Preserve the user's explicit male/female selection when the browser refreshes voices.
+        setSelectedVoice((current) => voices.find((voice) => voice.name === current?.name) || defaultVoice || null);
       }
     };
 
@@ -220,20 +221,16 @@ export default function VoicePlaygroundPage() {
       }
     } catch (err) {
       console.error('Failed to create voice session:', err);
-      // Create local fallback session
-      setSession({ _id: `local_${Date.now()}` });
-      const greeting = {
-        _id: 'greet_local',
+      const serverMessage = err.response?.data?.error?.message || err.response?.data?.message || err.message;
+      setIsCallActive(false);
+      setSession(null);
+      setMessages([{
+        _id: `connection_error_${Date.now()}`,
         role: 'assistant',
-        content: 'Hello! Welcome to Ledgzo Books. How can I help you with your accounting or payroll today?',
+        content: `Unable to start the selected AI agent: ${serverMessage}`,
         createdAt: new Date().toISOString(),
-      };
-      setMessages([greeting]);
-      if (voiceEnabled) {
-        speakText(greeting.content);
-      } else {
-        startListening();
-      }
+        status: 'failed',
+      }]);
     } finally {
       setIsStarting(false);
     }
@@ -329,7 +326,7 @@ export default function VoicePlaygroundPage() {
     const startTime = performance.now();
 
     try {
-      if (session?._id && !session._id.startsWith('local_')) {
+      if (session?._id) {
         const turnResult = await conversationApi.submitMessage(session._id, {
           message: text,
           idempotencyKey: `voice_turn_${Date.now()}`,
@@ -358,27 +355,15 @@ export default function VoicePlaygroundPage() {
           speakText(generatedMsg.content);
         }
       } else {
-        // Direct Self-Hosted AI Engine Response
-        await new Promise((r) => setTimeout(r, 400));
-        const elapsedMs = Math.round(performance.now() - startTime);
-        setLastLatency(elapsedMs);
-
-        const aiResponse = {
-          _id: `ai_${Date.now()}`,
-          role: 'assistant',
-          content: `Ledgzo Books handles payroll with one-click automated salary calculation, attendance and leave tracking, automated tax deductions, and direct bank payout records. It completely streamlines your monthly employee payouts.`,
-          createdAt: new Date().toISOString(),
-        };
-
-        setMessages((prev) => [...prev, aiResponse]);
-        speakText(aiResponse.content);
+        throw new Error('No active server conversation session. Restart the call to connect to the selected agent.');
       }
     } catch (err) {
       console.error('Error in voice turn:', err);
+      const serverMessage = err.response?.data?.error?.message || err.response?.data?.message || err.message;
       const errMsg = {
         _id: `err_${Date.now()}`,
         role: 'assistant',
-        content: err.response?.data?.message || "I'm sorry, I encountered an issue generating a response. Please try again.",
+        content: `Unable to generate a response from the AI engine: ${serverMessage}`,
         createdAt: new Date().toISOString(),
       };
       setMessages((prev) => [...prev, errMsg]);
@@ -655,7 +640,7 @@ export default function VoicePlaygroundPage() {
               <div className="flex items-center justify-between">
                 <span className="text-slate-400">Model Tier:</span>
                 <Badge variant="primary">
-                  {selectedAgent?.configuration?.modelTier || 'vocalis-7b-instruct'}
+                  {selectedAgent?.draftConfiguration?.llm?.primaryModel || 'vocalis-7b-instruct'}
                 </Badge>
               </div>
               <div className="flex items-center justify-between">

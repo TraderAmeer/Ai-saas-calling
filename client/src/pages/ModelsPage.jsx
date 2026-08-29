@@ -1,5 +1,5 @@
-import React from 'react';
-import { useQuery } from '@tanstack/react-query';
+import React, { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Cpu,
   Server,
@@ -19,8 +19,11 @@ import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import Spinner from '../components/ui/Spinner';
 import { customModelApi } from '../features/models/api/customModelApi';
+import { agentApi } from '../features/agents/api/agentApi';
 
 export const ModelsPage = () => {
+  const queryClient = useQueryClient();
+  const [agentSelections, setAgentSelections] = useState({});
   const { data: healthData, isLoading: healthLoading } = useQuery({
     queryKey: ['custom-models-health'],
     queryFn: () => customModelApi.getEngineHealth(),
@@ -31,12 +34,18 @@ export const ModelsPage = () => {
     queryKey: ['custom-models-list'],
     queryFn: () => customModelApi.listCustomModels({ limit: 50 }),
   });
+  const { data: agentsData } = useQuery({ queryKey: ['agents-for-lora'], queryFn: () => agentApi.listAgents({ limit: 100 }) });
+  const assignMutation = useMutation({
+    mutationFn: ({ modelId, agentId }) => customModelApi.assignToAgent(modelId, agentId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['agents-for-lora'] }),
+  });
 
   const health = healthData || {};
   const telemetry = health.telemetry || {};
   const gpus = telemetry.gpus || [];
   const metrics = health.metrics || {};
   const customModels = customModelsData?.models || [];
+  const agents = agentsData?.agents || [];
 
   return (
     <div className="p-4 sm:p-8 max-w-7xl mx-auto space-y-6">
@@ -312,6 +321,7 @@ export const ModelsPage = () => {
                   <th className="py-3 px-4">Validation Loss</th>
                   <th className="py-3 px-4">Accuracy</th>
                   <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4">Activate in Agent</th>
                   <th className="py-3 px-4 text-right">Created</th>
                 </tr>
               </thead>
@@ -331,6 +341,25 @@ export const ModelsPage = () => {
                       <Badge variant={m.status === 'ready' ? 'success' : m.status === 'training' ? 'warning' : 'neutral'} size="sm">
                         {m.status}
                       </Badge>
+                    </td>
+                    <td className="py-3.5 px-4 min-w-56">
+                      {m.status === 'ready' ? (
+                        <div className="flex gap-2">
+                          <select
+                            value={agentSelections[m._id] || ''}
+                            onChange={(e) => setAgentSelections((current) => ({ ...current, [m._id]: e.target.value }))}
+                            className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                          >
+                            <option value="">Select agent</option>
+                            {agents.map((agent) => <option key={agent._id} value={agent._id}>{agent.name}</option>)}
+                          </select>
+                          <Button
+                            size="sm"
+                            disabled={!agentSelections[m._id] || assignMutation.isPending}
+                            onClick={() => assignMutation.mutate({ modelId: m._id, agentId: agentSelections[m._id] })}
+                          >Use</Button>
+                        </div>
+                      ) : '—'}
                     </td>
                     <td className="py-3.5 px-4 text-right text-slate-400">
                       {new Date(m.createdAt).toLocaleDateString()}

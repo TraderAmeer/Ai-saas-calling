@@ -163,6 +163,7 @@ class LLMRouter {
               maxTokens: modelPolicy.maxTokens || modelInfo.maxOutputTokens || 1024,
               signal,
               organizationId,
+              modelVersionId: modelPolicy.modelVersionId || 'base',
             }),
             20000,
             `Model ${modelInfo.id} timed out`

@@ -4,7 +4,7 @@ const { z } = require('zod');
 const createSessionSchema = z.object({
   body: z.object({
     agentId: z.string().min(1, 'Agent ID is required'),
-    channel: z.enum(['web_chat', 'api_test', 'telephony_future']).optional(),
+    channel: z.enum(['web_chat', 'api_test', 'voice_playground', 'telephony_future']).optional(),
     contextVariables: z.record(z.string(), z.any()).optional(),
   }),
 });

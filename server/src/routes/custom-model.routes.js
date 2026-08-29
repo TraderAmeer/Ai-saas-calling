@@ -29,6 +29,12 @@ router.post(
   customModelController.createCustomModel
 );
 
+router.post(
+  '/:id/assign-agent',
+  authorizeRoles('owner', 'admin'),
+  customModelController.assignModelToAgent
+);
+
 // LoRA Fine-Tuning Jobs
 router.get(
   '/training/jobs',

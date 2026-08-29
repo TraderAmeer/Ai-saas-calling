@@ -22,7 +22,7 @@ const conversationSessionSchema = new mongoose.Schema(
     },
     channel: {
       type: String,
-      enum: ['web_chat', 'api_test', 'telephony_future'],
+      enum: ['web_chat', 'api_test', 'voice_playground', 'telephony_future'],
       default: 'api_test',
     },
     status: {
