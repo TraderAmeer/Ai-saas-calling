@@ -1,4 +1,5 @@
 import gc
+import inspect
 import math
 import time
 import threading
@@ -140,13 +141,17 @@ class TrainingWorker:
                         control.should_training_stop = True
                     return control
 
-            args = TrainingArguments(output_dir=str(config.checkpoints_dir / job_id), num_train_epochs=job.total_epochs,
+            training_args = dict(output_dir=str(config.checkpoints_dir / job_id), num_train_epochs=job.total_epochs,
                 per_device_train_batch_size=int(hyperparameters.get("batchSize", hyperparameters.get("batch_size", 1))),
                 per_device_eval_batch_size=1, gradient_accumulation_steps=4 if use_cuda else 1,
                 learning_rate=float(hyperparameters.get("learningRate", hyperparameters.get("learning_rate", 2e-4))),
-                logging_steps=1, evaluation_strategy="epoch", save_strategy="no", report_to=[], fp16=use_cuda,
+                logging_steps=1, save_strategy="no", report_to=[], fp16=use_cuda,
                 max_steps=config.training_max_steps if config.training_max_steps > 0 else -1,
                 remove_unused_columns=False)
+            # transformers renamed this option; accept both the Colab latest build and older pinned deployments.
+            strategy_key = "eval_strategy" if "eval_strategy" in inspect.signature(TrainingArguments).parameters else "evaluation_strategy"
+            training_args[strategy_key] = "epoch"
+            args = TrainingArguments(**training_args)
             trainer = Trainer(model=model, args=args, train_dataset=train_dataset, eval_dataset=eval_dataset,
                 data_collator=DataCollatorForSeq2Seq(tokenizer=tokenizer, padding=True, label_pad_token_id=-100),
                 callbacks=[ProgressCallback()])

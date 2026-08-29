@@ -212,7 +212,8 @@ class CustomModelService {
         const headers = selfHostedProvider.createInternalAuthHeaders({
           method: 'GET',
           path,
-          body: {},
+          // GET carries no request body; sign the actual empty byte sequence.
+          body: '',
           organizationId,
         });
 
@@ -239,8 +240,11 @@ class CustomModelService {
               job.evalMetrics = remoteJob.eval_metrics || job.evalMetrics;
               job.checkpointPath = remoteJob.checkpoint_path || job.checkpointPath;
               job.checkpointManifest = remoteJob.checkpoint_manifest || job.checkpointManifest;
+              job.error = remoteJob.error || null;
+              if (['completed', 'failed', 'cancelled'].includes(remoteJob.status)) {
+                job.completedAt = remoteJob.completed_at ? new Date(remoteJob.completed_at * 1000) : new Date();
+              }
               if (remoteJob.status === 'completed') {
-                job.completedAt = new Date();
                 if (job.customModelId) {
                   await CustomModel.findByIdAndUpdate(job.customModelId, {
                     status: 'ready',
@@ -307,7 +311,8 @@ class CustomModelService {
       const headers = selfHostedProvider.createInternalAuthHeaders({
         method: 'POST',
         path,
-        body: {},
+        // Cancel endpoint has no payload; its HMAC must match an empty request body.
+        body: '',
         organizationId,
       });
       if (typeof fetch === 'function') {
